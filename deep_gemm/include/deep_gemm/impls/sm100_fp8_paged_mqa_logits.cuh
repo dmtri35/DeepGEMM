@@ -274,7 +274,9 @@ void sm100_fp8_paged_mqa_logits(const uint32_t batch_size,
         uint32_t q_idx = batch_size, kv_idx;
         uint32_t next_q_idx, next_kv_idx, next_num_kv;
         uint32_t q_stage_idx, q_phase;
-        uint32_t umma_phase = 1;
+        // UMMA starts at phase 0: first empty_umma wait(0) passes immediately,
+        // allowing UMMA to write TMEM before Math reads it.
+        uint32_t umma_phase = 0;
 
         auto smem_kv = PatternVisitor([&](const uint32_t& stage_idx) {
             return reinterpret_cast<__nv_fp8_e4m3*>(smem_buffer + SMEM_Q_PIPE_SIZE + SMEM_KV_SIZE_PER_STAGE * stage_idx);
@@ -323,7 +325,9 @@ void sm100_fp8_paged_mqa_logits(const uint32_t batch_size,
         uint32_t q_idx = batch_size, kv_idx;
         uint32_t next_q_idx, next_kv_idx, next_num_kv;
         uint32_t q_stage_idx, q_phase;
-        uint32_t umma_phase = 0;
+        // Math starts at phase 1: first full_umma wait(1) blocks until UMMA
+        // arrives (writes TMEM), ensuring Math reads valid data.
+        uint32_t umma_phase = 1;
 
         while (scheduler.fetch_next_task(next_q_idx, next_kv_idx, next_num_kv)) {
             // Current Q changes
